@@ -11,31 +11,147 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Unzip Project Without Overwriting Custom Files
+      - name: Unzip & Hook Up Real Launcher Bridge
         run: |
           cp app/src/main/AndroidManifest.xml /tmp/AndroidManifest.xml
           cp app/src/main/java/com/liquidglass/os/MainActivity.java /tmp/MainActivity.java
           unzip -o liquid-glass-apk-project.zip
-          mkdir -p app/src/main/java/com/liquidglass/os
+          mkdir -p app/src/main/java/com/liquidglass/os app/src/main/assets
           cp /tmp/AndroidManifest.xml app/src/main/AndroidManifest.xml
           cp /tmp/MainActivity.java app/src/main/java/com/liquidglass/os/MainActivity.java
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          java-version: '17'
-          distribution: 'temurin'
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v3
-        with:
-          gradle-version: '8.9'
-
-      - name: Build Debug APK
-        run: gradle assembleDebug
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: LiquidGlassOS-APK
-          path: app/build/outputs/apk/debug/*.apk
+          cat << 'EOF' > app/src/main/assets/index.html
+          <!DOCTYPE html>
+          <html lang="en">
+          <head>
+          <meta charset="UTF-8" />
+          <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+          <title>Liquid Glass OS</title>
+          <style>
+            * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+            body {
+              width: 100vw; height: 100vh; overflow: hidden;
+              background: radial-gradient(circle at 20% 20%, #1e3c72, #2a5298 40%, #0f172a 90%);
+              color: #fff; display: flex; flex-direction: column; justify-content: space-between;
+            }
+            #bg-video, #bg-image { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -1; display: none; }
+            .glass {
+              background: rgba(255, 255, 255, 0.12); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
+              border: 1px solid rgba(255, 255, 255, 0.25); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35); border-radius: 24px;
+            }
+            .top-bar { display: flex; justify-content: space-between; align-items: center; padding: 24px 36px; }
+            .brand-pill { padding: 10px 20px; font-weight: 600; font-size: 16px; }
+            .clock-pill { padding: 10px 24px; font-size: 28px; font-weight: 700; }
+            .center-stage { flex: 1; display: flex; align-items: center; justify-content: center; padding: 0 36px; }
+            .dock { display: flex; flex-wrap: wrap; gap: 16px; padding: 16px 24px; justify-content: center; }
+            .dock-btn, .action-btn {
+              background: rgba(255, 255, 255, 0.14); border: 1px solid rgba(255, 255, 255, 0.25);
+              color: #fff; padding: 16px 22px; border-radius: 18px; font-size: 15px; font-weight: 600; cursor: pointer; outline: none;
+              transition: transform 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+            }
+            .dock-btn:focus, .dock-btn:hover, .action-btn:focus, .action-btn:hover {
+              background: rgba(255, 255, 255, 0.32); transform: scale(1.06); box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.75);
+            }
+            .panel { display: none; width: 100%; max-width: 780px; max-height: 72vh; padding: 26px; flex-direction: column; gap: 16px; overflow-y: auto; }
+            .panel.active { display: flex; }
+            .panel-header { display: flex; justify-content: space-between; align-items: center; }
+            .panel-header h2 { font-size: 22px; font-weight: 700; }
+            .subtext { font-size: 14px; color: rgba(255, 255, 255, 0.78); }
+            .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); gap: 12px; }
+            .footer { text-align: center; padding: 14px; font-size: 13px; color: rgba(255, 255, 255, 0.75); }
+            input[type="file"] { display: none; }
+          </style>
+          </head>
+          <body>
+          <video id="bg-video" autoplay loop muted playsinline></video>
+          <img id="bg-image" alt="Wallpaper" />
+          <div class="top-bar">
+            <div class="glass brand-pill">Liquid Glass OS</div>
+            <div class="glass clock-pill" id="clock">--:--</div>
+          </div>
+          <div class="center-stage">
+            <div class="glass dock" id="home-dock">
+              <button class="dock-btn focusable" onclick="openApps()">All apps</button>
+              <button class="dock-btn focusable" onclick="openPanel('panel-settings')">Quick settings</button>
+              <button class="dock-btn focusable" onclick="openPanel('panel-music')">Music</button>
+              <button class="dock-btn focusable" onclick="openPanel('panel-wallpaper')">Live wallpaper</button>
+            </div>
+            <div class="glass panel" id="panel-settings">
+              <div class="panel-header"><h2>Quick settings</h2><button class="action-btn focusable" onclick="closePanels()">‹ Back</button></div>
+              <p class="subtext">all services running</p>
+              <div class="grid">
+                <button class="action-btn focusable" onclick="openAndroidSetting('wifi')">Wi-Fi Settings</button>
+                <button class="action-btn focusable" onclick="openAndroidSetting('bluetooth')">Bluetooth</button>
+                <button class="action-btn focusable" onclick="openAndroidSetting('display')">Display & Sound</button>
+                <button class="action-btn focusable" onclick="openAndroidSetting('all')">All Android Settings</button>
+              </div>
+            </div>
+            <div class="glass panel" id="panel-apps">
+              <div class="panel-header"><h2>All apps</h2><button class="action-btn focusable" onclick="closePanels()">‹ Back</button></div>
+              <div class="grid" id="installed-apps-grid"></div>
+            </div>
+            <div class="glass panel" id="panel-music">
+              <div class="panel-header"><h2>Music</h2><button class="action-btn focusable" onclick="closePanels()">‹ Back</button></div>
+              <p class="subtext">Liquid Glass Sessions</p><p id="music-time">0:00</p>
+              <div class="grid"><button class="action-btn focusable" onclick="togglePlay(this)">Play</button></div>
+            </div>
+            <div class="glass panel" id="panel-wallpaper">
+              <div class="panel-header"><h2>Live wallpaper</h2><button class="action-btn focusable" onclick="closePanels()">‹ Back</button></div>
+              <div class="grid">
+                <button class="action-btn focusable" onclick="document.getElementById('video-input').click()">+ Add video</button>
+                <button class="action-btn focusable" onclick="document.getElementById('photo-input').click()">+ Add photo</button>
+                <button class="action-btn focusable" onclick="resetWallpaper()">Reset default</button>
+              </div>
+              <input type="file" id="video-input" accept="video/*" onchange="setVideo(event)" />
+              <input type="file" id="photo-input" accept="image/*" onchange="setPhoto(event)" />
+            </div>
+          </div>
+          <div class="footer">Arrow keys move · Enter selects · Esc closes</div>
+          <script>
+            function updateClock() {
+              const now = new Date();
+              document.getElementById('clock').textContent = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+            }
+            setInterval(updateClock, 1000); updateClock();
+            function openApps() {
+              const grid = document.getElementById('installed-apps-grid');
+              grid.innerHTML = '';
+              if (window.AndroidBridge) {
+                const apps = JSON.parse(window.AndroidBridge.getInstalledApps());
+                apps.forEach(app => {
+                  const btn = document.createElement('button');
+                  btn.className = 'action-btn focusable';
+                  btn.textContent = app.name;
+                  btn.onclick = () => window.AndroidBridge.launchApp(app.pkg);
+                  grid.appendChild(btn);
+                });
+              }
+              openPanel('panel-apps');
+            }
+            function openAndroidSetting(type) { if (window.AndroidBridge) window.AndroidBridge.openSetting(type); }
+            function openPanel(id) {
+              document.getElementById('home-dock').style.display = 'none';
+              document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+              const target = document.getElementById(id); target.classList.add('active'); target.querySelector('.focusable')?.focus();
+            }
+            function closePanels() {
+              document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+              const dock = document.getElementById('home-dock'); dock.style.display = 'flex'; dock.querySelector('.focusable')?.focus();
+            }
+            let playing = false, seconds = 0, timer = null;
+            function togglePlay(btn) {
+              playing = !playing; btn.textContent = playing ? 'Pause' : 'Play';
+              if (playing) { timer = setInterval(() => { seconds++; document.getElementById('music-time').textContent = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0'); }, 1000); }
+              else clearInterval(timer);
+            }
+            function setVideo(e) {
+              const file = e.target.files[0]; if (!file) return;
+              const vid = document.getElementById('bg-video'), img = document.getElementById('bg-image');
+              img.style.display = 'none'; vid.src = URL.createObjectURL(file); vid.style.display = 'block';
+            }
+            function setPhoto(e) {
+              const file = e.target.files[0]; if (!file) return;
+              const vid = document.getElementById('bg-video'), img = document.getElementById('bg-image');
+              vid.style.display = 'none'; vid.pause(); img.src = URL.createObjectURL(file); img.style.display = 'block';
+            }
+            function resetWallpaper() {
+              const vid = document.getElementById('bg-video'), img = document.getElementById('bg-image');
